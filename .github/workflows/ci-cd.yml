@@ -145,7 +145,7 @@ jobs:
           npm test
 
       - name: Upload coverage reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage-reports
           path: |
@@ -242,7 +242,7 @@ jobs:
           docker save task-tracker-frontend:${{ github.sha }} -o frontend-image.tar
 
       - name: Upload built image tarballs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: docker-images
           path: |
