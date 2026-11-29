@@ -226,6 +226,8 @@ jobs:
           context: ./api
           push: false
           load: true
+          provenance: false
+          sbom: false
           tags: task-tracker-api:${{ github.sha }}
 
       - name: Build Frontend image and export tarball
@@ -234,6 +236,8 @@ jobs:
           context: ./frontend
           push: false
           load: true
+          provenance: false
+          sbom: false
           tags: task-tracker-frontend:${{ github.sha }}
 
       - name: Save image tarballs
@@ -359,7 +363,13 @@ jobs:
             --query 'InstanceRefreshId' --output text)"
           echo "Started ASG instance refresh: ${REFRESH_ID}"
 
+          polls=0
           while true; do
+            polls=$((polls + 1))
+            if [[ "$polls" -gt 90 ]]; then
+              echo "ERROR: timed out after 30 minutes waiting for instance refresh." >&2
+              exit 1
+            fi
             STATUS="$(aws autoscaling describe-instance-refreshes \
               --auto-scaling-group-name "$ASG_NAME" \
               --instance-refresh-ids "$REFRESH_ID" \
@@ -390,7 +400,7 @@ jobs:
           ALB_URL: ${{ secrets.ALB_URL }}
         run: |
           echo "Smoke test FAILED! Initiating automatic rollback to: ${PREV_TAG}"
-          if [[ -z "$PREV_TAG" ]]; then
+          if [[ -z "$PREV_TAG" || "$PREV_TAG" == "bootstrap" || "$PREV_TAG" == "None" ]]; then
             echo "ERROR: No previous image tag found for rollback." >&2
             exit 1
           fi
@@ -407,7 +417,13 @@ jobs:
             --query 'InstanceRefreshId' --output text)"
           echo "Rollback instance refresh started: ${REFRESH_ID}"
 
+          polls=0
           while true; do
+            polls=$((polls + 1))
+            if [[ "$polls" -gt 90 ]]; then
+              echo "ERROR: timed out after 30 minutes waiting for rollback refresh." >&2
+              exit 1
+            fi
             STATUS="$(aws autoscaling describe-instance-refreshes \
               --auto-scaling-group-name "$ASG_NAME" \
               --instance-refresh-ids "$REFRESH_ID" \

@@ -19,12 +19,12 @@ fi
 
 for service in api frontend; do
   echo "=== 2. Installing dependencies & testing ${service} ==="
-  pushd "$service" >/dev/null
+  pushd "$service" >/dev/null || exit 1
   npm ci
   npm run lint
   npm run format:check
   npm test
-  popd >/dev/null
+  popd >/dev/null || exit 1
 done
 
 if [[ "$SKIP_DOCKER" != "--skip-docker" ]]; then

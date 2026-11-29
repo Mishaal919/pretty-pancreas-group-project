@@ -5,7 +5,7 @@
       "Sid": "SSMImageTagReadWrite",
       "Effect": "Allow",
       "Action": ["ssm:GetParameter", "ssm:PutParameter"],
-      "Resource": "arn:aws:ssm:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:parameter/devops-task-tracker/image-tag"
+      "Resource": "arn:aws:ssm:us-east-1:REPLACE_AWS_ACCOUNT_ID:parameter/devops-task-tracker/image-tag"
     },
     {
       "Sid": "ASGInstanceRefresh",
@@ -22,8 +22,8 @@
       "Effect": "Allow",
       "Action": ["ecr:DescribeImages"],
       "Resource": [
-        "arn:aws:ecr:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-api",
-        "arn:aws:ecr:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-frontend"
+        "arn:aws:ecr:us-east-1:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-api",
+        "arn:aws:ecr:us-east-1:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-frontend"
       ]
     }
   ]

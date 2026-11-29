@@ -11,7 +11,7 @@
         "metrics": [
           ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "REPLACE_ALB_FULL_NAME", { "stat": "Sum", "period": 60 }]
         ],
-        "region": "REPLACE_AWS_REGION",
+        "region": "us-east-1",
         "view": "timeSeries"
       }
     },
@@ -28,7 +28,7 @@
           [".", "HTTPCode_ELB_5XX_Count", ".", ".", { "stat": "Sum", "period": 60 }],
           [".", "HTTPCode_Target_4XX_Count", ".", ".", { "stat": "Sum", "period": 60 }]
         ],
-        "region": "REPLACE_AWS_REGION",
+        "region": "us-east-1",
         "view": "timeSeries"
       }
     },
@@ -44,7 +44,7 @@
           ["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "REPLACE_ALB_FULL_NAME", { "stat": "Average", "period": 60 }],
           ["...", { "stat": "p95", "period": 60 }]
         ],
-        "region": "REPLACE_AWS_REGION",
+        "region": "us-east-1",
         "view": "timeSeries"
       }
     },
@@ -60,7 +60,7 @@
           ["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "devops-task-tracker-asg", { "stat": "Average", "period": 60 }],
           ["CWAgent", "mem_used_percent", "AutoScalingGroupName", "devops-task-tracker-asg", { "stat": "Average", "period": 60 }]
         ],
-        "region": "REPLACE_AWS_REGION",
+        "region": "us-east-1",
         "view": "timeSeries"
       }
     }

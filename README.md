@@ -11,6 +11,8 @@ A containerized two-service Task Tracker application (`frontend` + `api` + Postg
   - `alb-sg`: Inbound `80/443` from `0.0.0.0/0`.
   - `ec2-sg`: Inbound `3000` (frontend) and `3001` (api) **only from `alb-sg`**. SSH (`22`) is closed; access is via AWS SSM Session Manager.
   - `rds-sg`: Inbound `5432` **only from `ec2-sg`**.
+The diagram source for the submission PDF is [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
 - **ALB Path Routing**:
   - `/api/*` → `api` Target Group (port `3001`, health check `/api/health`)
   - `/*` → `frontend` Target Group (port `3000`, health check `/health`)
@@ -40,6 +42,8 @@ chmod +x scripts/build-and-test.sh
 
 1. [`scripts/smoke-test.sh`](scripts/smoke-test.sh) — Called in Pipeline Stage 12 after ASG instance refresh. Polls `/health` and `/api/health`, then performs a `POST` → `GET` → `DELETE` task roundtrip against the live ALB. Fails with non-zero exit code to trigger automatic rollback.
 2. [`scripts/build-and-test.sh`](scripts/build-and-test.sh) — Runs ShellCheck, ESLint, Prettier, Jest unit tests with coverage, and Docker image builds locally.
+3. [`infra/provision.sh`](infra/provision.sh) — Creates the AWS stack (ECR, OIDC, IAM, VPC, RDS, ALB, ASG, alarms) from CloudShell once the AWS CLI is authenticated. EC2 stays at 0 until `ASG_MIN=2 ASG_DESIRED=2`.
+4. [`infra/teardown.sh`](infra/teardown.sh) — Deletes that stack after grading, including the NAT gateway.
 
 ## 12-Stage DevSecOps Pipeline
 

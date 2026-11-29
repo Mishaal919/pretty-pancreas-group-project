@@ -35,7 +35,7 @@ This guide walks you through setting up everything from scratch (GitHub, SonarCl
 ---
 
 ## Step 4: Provision AWS Infrastructure
-You can create the infrastructure via the AWS Console or AWS CLI. Below is the exact configuration required:
+You can create the infrastructure via the AWS Console or AWS CLI. From AWS CloudShell, `bash infra/provision.sh` applies this design and prints the GitHub secrets to save. It leaves the Auto Scaling Group at 0 instances until you re-run it with `ASG_MIN=2 ASG_DESIRED=2`. `bash infra/teardown.sh` removes the stack after grading. The account id stays a `REPLACE_AWS_ACCOUNT_ID` placeholder in git; the script fills it at run time. Below is the same configuration if you build it by hand:
 
 ### 4.1 ECR Repositories (Tag Immutability Enabled)
 ```bash
@@ -88,16 +88,16 @@ aws ecr create-repository --repository-name task-tracker-frontend --image-tag-mu
 2. Create an **Auto Scaling Group** (`devops-task-tracker-asg`):
    - Subnets: **Private Subnet A + Private Subnet B**
    - Attach to both Target Groups: `tg-frontend` and `tg-api`
-   - Health check type: `ELB`, Grace period: `180` seconds
+   - Health check type: `ELB`, Grace period: `600` seconds, so the first boot can finish installing Docker before the load balancer marks the instance unhealthy.
    - Capacity: Desired `2`, Min `2`, Max `4`
    - Scaling policy: **Target tracking** on Average CPU Utilization = `50%` (or ALB RequestCountPerTarget).
 
 ### 4.7 CloudWatch Dashboard, SNS Topic & Alarms
 1. Create an **SNS Topic** (`devops-task-tracker-alerts`) and subscribe your email address (confirm the email!).
 2. Create **2 CloudWatch Alarms** sending to that SNS topic:
-   - `Unhealthy-Targets-Alarm`: `AWS/ApplicationELB` → `UnHealthyHostCount` >= `1` for 1 period of 1 minute.
+   - `Unhealthy-Targets-Alarm`: `AWS/ApplicationELB` → `UnHealthyHostCount` >= `1` for 1 period of 1 minute. This metric is published per target group, so include both the `LoadBalancer` and `TargetGroup` dimensions. `infra/provision.sh` sums `tg-frontend` and `tg-api` into one alarm.
    - `High-5XX-Errors-Alarm`: `AWS/ApplicationELB` → `HTTPCode_Target_5XX_Count` >= `5` for 1 period of 1 minute.
-3. Replace `REPLACE_ALB_FULL_NAME` and `REPLACE_AWS_REGION` in `infra/cloudwatch-dashboard.json`, then create the dashboard in **CloudWatch → Dashboards**.
+3. Replace `REPLACE_ALB_FULL_NAME` in `infra/cloudwatch-dashboard.json` (the region is already `us-east-1`), then create the dashboard in **CloudWatch → Dashboards**.
 
 ---
 
