@@ -32,10 +32,20 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
+      - name: Reject the bootstrap placeholder
+        run: |
+          if [[ "${{ inputs.image_tag }}" == "bootstrap" || -z "${{ inputs.image_tag }}" ]]; then
+            echo "ERROR: Refusing to roll back to an empty or bootstrap tag." >&2
+            exit 1
+          fi
+
       - name: Verify image tag exists in ECR
         run: |
           aws ecr describe-images \
             --repository-name "$ECR_API_REPO" \
+            --image-ids imageTag="${{ inputs.image_tag }}"
+          aws ecr describe-images \
+            --repository-name task-tracker-frontend \
             --image-ids imageTag="${{ inputs.image_tag }}"
 
       - name: Update SSM Parameter Store and trigger ASG instance refresh
@@ -52,7 +62,13 @@ jobs:
             --query 'InstanceRefreshId' --output text)"
           echo "Manual rollback instance refresh started: ${REFRESH_ID}"
 
+          polls=0
           while true; do
+            polls=$((polls + 1))
+            if [[ "$polls" -gt 90 ]]; then
+              echo "ERROR: timed out after 30 minutes waiting for rollback refresh." >&2
+              exit 1
+            fi
             STATUS="$(aws autoscaling describe-instance-refreshes \
               --auto-scaling-group-name "$ASG_NAME" \
               --instance-refresh-ids "$REFRESH_ID" \

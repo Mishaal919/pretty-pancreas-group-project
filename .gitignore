@@ -12,3 +12,4 @@ Thumbs.db
 api-image.tar
 frontend-image.tar
 .scannerwork/
+infra/outputs.env

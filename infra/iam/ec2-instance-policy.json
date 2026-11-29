@@ -2,23 +2,31 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Sid": "ECRAuth",
+      "Effect": "Allow",
+      "Action": ["ecr:GetAuthorizationToken"],
+      "Resource": "*"
+    },
+    {
       "Sid": "ECRPull",
       "Effect": "Allow",
       "Action": [
-        "ecr:GetAuthorizationToken",
         "ecr:BatchCheckLayerAvailability",
         "ecr:GetDownloadUrlForLayer",
         "ecr:BatchGetImage"
       ],
-      "Resource": "*"
+      "Resource": [
+        "arn:aws:ecr:us-east-1:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-api",
+        "arn:aws:ecr:us-east-1:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-frontend"
+      ]
     },
     {
       "Sid": "ReadImageTagAndDbSecret",
       "Effect": "Allow",
       "Action": ["ssm:GetParameter", "secretsmanager:GetSecretValue"],
       "Resource": [
-        "arn:aws:ssm:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:parameter/devops-task-tracker/image-tag",
-        "arn:aws:secretsmanager:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:secret:devops-task-tracker/db-url*"
+        "arn:aws:ssm:us-east-1:REPLACE_AWS_ACCOUNT_ID:parameter/devops-task-tracker/image-tag",
+        "arn:aws:secretsmanager:us-east-1:REPLACE_AWS_ACCOUNT_ID:secret:devops-task-tracker/db-url*"
       ]
     },
     {

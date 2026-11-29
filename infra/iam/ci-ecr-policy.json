@@ -20,8 +20,8 @@
         "ecr:CompleteLayerUpload"
       ],
       "Resource": [
-        "arn:aws:ecr:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-api",
-        "arn:aws:ecr:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-frontend"
+        "arn:aws:ecr:us-east-1:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-api",
+        "arn:aws:ecr:us-east-1:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-frontend"
       ]
     }
   ]
