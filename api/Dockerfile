@@ -1,11 +1,11 @@
 # Stage 1: Install production dependencies
-FROM node:20.18.1-alpine3.20 AS builder
+FROM node:24.1.0-alpine3.20 AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
 # Stage 2: Minimal non-root runtime image
-FROM node:20.18.1-alpine3.20 AS runner
+FROM node:24.1.0-alpine3.20 AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 
