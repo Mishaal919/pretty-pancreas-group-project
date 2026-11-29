@@ -1,0 +1,30 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SSMImageTagReadWrite",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:PutParameter"],
+      "Resource": "arn:aws:ssm:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:parameter/devops-task-tracker/image-tag"
+    },
+    {
+      "Sid": "ASGInstanceRefresh",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:StartInstanceRefresh",
+        "autoscaling:DescribeInstanceRefreshes",
+        "autoscaling:CancelInstanceRefresh"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ECRDescribeForRollback",
+      "Effect": "Allow",
+      "Action": ["ecr:DescribeImages"],
+      "Resource": [
+        "arn:aws:ecr:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-api",
+        "arn:aws:ecr:REPLACE_AWS_REGION:REPLACE_AWS_ACCOUNT_ID:repository/task-tracker-frontend"
+      ]
+    }
+  ]
+}

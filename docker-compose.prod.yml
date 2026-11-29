@@ -1,0 +1,54 @@
+services:
+  api:
+    image: ${ECR_REGISTRY}/${ECR_API_REPO}:${IMAGE_TAG}
+    container_name: task-tracker-api
+    restart: always
+    environment:
+      PORT: 3001
+      DATABASE_URL: ${DATABASE_URL}
+      APP_VERSION: ${IMAGE_TAG}
+    ports:
+      - '3001:3001'
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-us-east-1}
+        awslogs-group: /devops-task-tracker/api
+        awslogs-create-group: 'true'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3001/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - app-network
+
+  frontend:
+    image: ${ECR_REGISTRY}/${ECR_FRONTEND_REPO}:${IMAGE_TAG}
+    container_name: task-tracker-frontend
+    restart: always
+    environment:
+      PORT: 3000
+      API_URL: http://api:3001
+      APP_VERSION: ${IMAGE_TAG}
+    ports:
+      - '3000:3000'
+    depends_on:
+      - api
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:-us-east-1}
+        awslogs-group: /devops-task-tracker/frontend
+        awslogs-create-group: 'true'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
