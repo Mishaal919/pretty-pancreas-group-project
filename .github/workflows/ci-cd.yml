@@ -1,0 +1,426 @@
+name: DevSecOps 12-Stage Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+      - 'fix/**'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  ECR_API_REPO: task-tracker-api
+  ECR_FRONTEND_REPO: task-tracker-frontend
+  ASG_NAME: devops-task-tracker-asg
+  SSM_IMAGE_TAG_PARAM: /devops-task-tracker/image-tag
+
+jobs:
+  stage-01-commit-check:
+    name: 1. Code Commit & Branch Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify commit and branch metadata
+        run: |
+          echo "Event: ${{ github.event_name }}"
+          echo "Ref: ${{ github.ref }}"
+          echo "Commit SHA: ${{ github.sha }}"
+          echo "Author: ${{ github.actor }}"
+
+  stage-02-secret-scanning:
+    name: 2. Secret Scanning (Gitleaks)
+    needs: stage-01-commit-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  stage-03-lint:
+    name: 3. Linting (ESLint)
+    needs: stage-02-secret-scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.1'
+
+      - name: Lint API
+        working-directory: api
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+
+      - name: Lint Frontend
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run lint
+
+  stage-04-format-check:
+    name: 4. Format Check (Prettier)
+    needs: stage-03-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.1'
+
+      - name: Check formatting in API
+        working-directory: api
+        run: |
+          npm install --no-audit --no-fund
+          npm run format:check
+
+      - name: Check formatting in Frontend
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run format:check
+
+  stage-05-dockerfile-lint:
+    name: 5. Dockerfile Lint (Hadolint)
+    needs: stage-04-format-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint API Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: api/Dockerfile
+
+      - name: Lint Frontend Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: frontend/Dockerfile
+
+  stage-06-unit-tests:
+    name: 6. Unit Tests & Coverage (Jest)
+    needs: stage-05-dockerfile-lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.1'
+
+      - name: Run API tests with coverage
+        working-directory: api
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+      - name: Run Frontend tests with coverage
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: |
+            api/coverage/
+            frontend/coverage/
+          retention-days: 1
+
+  stage-07-static-analysis:
+    name: 7. Static Analysis (SonarCloud)
+    needs: stage-06-unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download coverage reports
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-reports
+
+      - name: SonarCloud Scan & Quality Gate
+        uses: SonarSource/sonarqube-scan-action@v4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
+
+  stage-08-dependency-scan:
+    name: 8. Dependency Scan (Snyk)
+    needs: stage-07-static-analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.18.1'
+
+      - name: Install dependencies for scanning
+        run: |
+          (cd api && npm install --no-audit --no-fund)
+          (cd frontend && npm install --no-audit --no-fund)
+
+      - name: Run Snyk on API (fail on high/critical)
+        uses: snyk/actions/node@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --file=api/package.json --severity-threshold=high
+
+      - name: Run Snyk on Frontend (fail on high/critical)
+        uses: snyk/actions/node@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          args: --file=frontend/package.json --severity-threshold=high
+
+  stage-09-build-images:
+    name: 9. Build Docker Images
+    needs: stage-08-dependency-scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image and export tarball
+        uses: docker/build-push-action@v6
+        with:
+          context: ./api
+          push: false
+          load: true
+          tags: task-tracker-api:${{ github.sha }}
+
+      - name: Build Frontend image and export tarball
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: false
+          load: true
+          tags: task-tracker-frontend:${{ github.sha }}
+
+      - name: Save image tarballs
+        run: |
+          docker save task-tracker-api:${{ github.sha }} -o api-image.tar
+          docker save task-tracker-frontend:${{ github.sha }} -o frontend-image.tar
+
+      - name: Upload built image tarballs
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-images
+          path: |
+            api-image.tar
+            frontend-image.tar
+          retention-days: 1
+
+  stage-10-image-scan:
+    name: 10. Container Image Scan (Trivy)
+    needs: stage-09-build-images
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built image tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+
+      - name: Scan API image with Trivy (High/Critical)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          input: api-image.tar
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+
+      - name: Scan Frontend image with Trivy (High/Critical)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          input: frontend-image.tar
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'HIGH,CRITICAL'
+
+  stage-11-push-ecr:
+    name: 11. Push Images to ECR (OIDC)
+    needs: stage-10-image-scan
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+    steps:
+      - name: Download built image tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-images
+
+      - name: Configure AWS Credentials via OIDC (CI Role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_CI_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Load, tag (SHA + SemVer), and push images
+        id: meta
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+        run: |
+          SEMVER_TAG="v1.0.${{ github.run_number }}"
+          SHA_TAG="${{ github.sha }}"
+
+          docker load -i api-image.tar
+          docker load -i frontend-image.tar
+
+          docker tag "task-tracker-api:${SHA_TAG}" "${ECR_REGISTRY}/${ECR_API_REPO}:${SHA_TAG}"
+          docker tag "task-tracker-api:${SHA_TAG}" "${ECR_REGISTRY}/${ECR_API_REPO}:${SEMVER_TAG}"
+          docker push "${ECR_REGISTRY}/${ECR_API_REPO}:${SHA_TAG}"
+          docker push "${ECR_REGISTRY}/${ECR_API_REPO}:${SEMVER_TAG}"
+
+          docker tag "task-tracker-frontend:${SHA_TAG}" "${ECR_REGISTRY}/${ECR_FRONTEND_REPO}:${SHA_TAG}"
+          docker tag "task-tracker-frontend:${SHA_TAG}" "${ECR_REGISTRY}/${ECR_FRONTEND_REPO}:${SEMVER_TAG}"
+          docker push "${ECR_REGISTRY}/${ECR_FRONTEND_REPO}:${SHA_TAG}"
+          docker push "${ECR_REGISTRY}/${ECR_FRONTEND_REPO}:${SEMVER_TAG}"
+
+          echo "image_tag=${SHA_TAG}" >> "$GITHUB_OUTPUT"
+
+  stage-12-rolling-deploy:
+    name: 12. Rolling Deploy & Smoke Test (Auto-Rollback)
+    needs: stage-11-push-ecr
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials via OIDC (Deploy Role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Save previous image tag and update SSM parameter
+        id: deploy
+        env:
+          NEW_TAG: ${{ needs.stage-11-push-ecr.outputs.image_tag }}
+        run: |
+          PREV_TAG="$(aws ssm get-parameter --name "$SSM_IMAGE_TAG_PARAM" --query 'Parameter.Value' --output text 2>/dev/null || echo "")"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+
+          aws ssm put-parameter \
+            --name "$SSM_IMAGE_TAG_PARAM" \
+            --value "$NEW_TAG" \
+            --type String \
+            --overwrite
+
+          REFRESH_ID="$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name "$ASG_NAME" \
+            --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":120}' \
+            --query 'InstanceRefreshId' --output text)"
+          echo "Started ASG instance refresh: ${REFRESH_ID}"
+
+          while true; do
+            STATUS="$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name "$ASG_NAME" \
+              --instance-refresh-ids "$REFRESH_ID" \
+              --query 'InstanceRefreshes[0].Status' --output text)"
+            echo "Instance refresh status: ${STATUS}"
+            if [[ "$STATUS" == "Successful" ]]; then
+              break
+            elif [[ "$STATUS" == "Failed" || "$STATUS" == "Cancelled" ]]; then
+              echo "ERROR: Instance refresh ended with status: ${STATUS}" >&2
+              exit 1
+            fi
+            sleep 20
+          done
+
+      - name: Run post-deployment smoke test
+        id: smoke
+        continue-on-error: true
+        env:
+          ALB_URL: ${{ secrets.ALB_URL }}
+        run: |
+          chmod +x scripts/smoke-test.sh
+          ./scripts/smoke-test.sh "$ALB_URL"
+
+      - name: Auto-rollback on smoke test failure
+        if: steps.smoke.outcome == 'failure'
+        env:
+          PREV_TAG: ${{ steps.deploy.outputs.prev_tag }}
+          ALB_URL: ${{ secrets.ALB_URL }}
+        run: |
+          echo "Smoke test FAILED! Initiating automatic rollback to: ${PREV_TAG}"
+          if [[ -z "$PREV_TAG" ]]; then
+            echo "ERROR: No previous image tag found for rollback." >&2
+            exit 1
+          fi
+
+          aws ssm put-parameter \
+            --name "$SSM_IMAGE_TAG_PARAM" \
+            --value "$PREV_TAG" \
+            --type String \
+            --overwrite
+
+          REFRESH_ID="$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name "$ASG_NAME" \
+            --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":120}' \
+            --query 'InstanceRefreshId' --output text)"
+          echo "Rollback instance refresh started: ${REFRESH_ID}"
+
+          while true; do
+            STATUS="$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name "$ASG_NAME" \
+              --instance-refresh-ids "$REFRESH_ID" \
+              --query 'InstanceRefreshes[0].Status' --output text)"
+            echo "Rollback refresh status: ${STATUS}"
+            if [[ "$STATUS" == "Successful" ]]; then
+              break
+            elif [[ "$STATUS" == "Failed" || "$STATUS" == "Cancelled" ]]; then
+              exit 1
+            fi
+            sleep 20
+          done
+
+          ./scripts/smoke-test.sh "$ALB_URL"
+          echo "Rollback succeeded, failing pipeline to alert team of bad release."
+          exit 1

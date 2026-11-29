@@ -1,0 +1,68 @@
+{
+  "widgets": [
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ALB Request Rate",
+        "metrics": [
+          ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "REPLACE_ALB_FULL_NAME", { "stat": "Sum", "period": 60 }]
+        ],
+        "region": "REPLACE_AWS_REGION",
+        "view": "timeSeries"
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 0,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "HTTP 4XX & 5XX Errors",
+        "metrics": [
+          ["AWS/ApplicationELB", "HTTPCode_Target_5XX_Count", "LoadBalancer", "REPLACE_ALB_FULL_NAME", { "stat": "Sum", "period": 60 }],
+          [".", "HTTPCode_ELB_5XX_Count", ".", ".", { "stat": "Sum", "period": 60 }],
+          [".", "HTTPCode_Target_4XX_Count", ".", ".", { "stat": "Sum", "period": 60 }]
+        ],
+        "region": "REPLACE_AWS_REGION",
+        "view": "timeSeries"
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ALB Target Response Latency (s)",
+        "metrics": [
+          ["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "REPLACE_ALB_FULL_NAME", { "stat": "Average", "period": 60 }],
+          ["...", { "stat": "p95", "period": 60 }]
+        ],
+        "region": "REPLACE_AWS_REGION",
+        "view": "timeSeries"
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 6,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ASG CPU & Memory Utilization (%)",
+        "metrics": [
+          ["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "devops-task-tracker-asg", { "stat": "Average", "period": 60 }],
+          ["CWAgent", "mem_used_percent", "AutoScalingGroupName", "devops-task-tracker-asg", { "stat": "Average", "period": 60 }]
+        ],
+        "region": "REPLACE_AWS_REGION",
+        "view": "timeSeries"
+      }
+    }
+  ]
+}

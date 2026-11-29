@@ -1,0 +1,75 @@
+name: Manual Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Target ECR image tag (Git SHA or SemVer) to roll back to'
+        required: true
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  ECR_API_REPO: task-tracker-api
+  ASG_NAME: devops-task-tracker-asg
+  SSM_IMAGE_TAG_PARAM: /devops-task-tracker/image-tag
+
+jobs:
+  rollback:
+    name: Rollback ASG to Specified Image Tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials via OIDC (Deploy Role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_DEPLOY_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify image tag exists in ECR
+        run: |
+          aws ecr describe-images \
+            --repository-name "$ECR_API_REPO" \
+            --image-ids imageTag="${{ inputs.image_tag }}"
+
+      - name: Update SSM Parameter Store and trigger ASG instance refresh
+        run: |
+          aws ssm put-parameter \
+            --name "$SSM_IMAGE_TAG_PARAM" \
+            --value "${{ inputs.image_tag }}" \
+            --type String \
+            --overwrite
+
+          REFRESH_ID="$(aws autoscaling start-instance-refresh \
+            --auto-scaling-group-name "$ASG_NAME" \
+            --preferences '{"MinHealthyPercentage":50,"InstanceWarmup":120}' \
+            --query 'InstanceRefreshId' --output text)"
+          echo "Manual rollback instance refresh started: ${REFRESH_ID}"
+
+          while true; do
+            STATUS="$(aws autoscaling describe-instance-refreshes \
+              --auto-scaling-group-name "$ASG_NAME" \
+              --instance-refresh-ids "$REFRESH_ID" \
+              --query 'InstanceRefreshes[0].Status' --output text)"
+            echo "Refresh status: ${STATUS}"
+            if [[ "$STATUS" == "Successful" ]]; then
+              break
+            elif [[ "$STATUS" == "Failed" || "$STATUS" == "Cancelled" ]]; then
+              echo "ERROR: Rollback refresh failed with status: ${STATUS}" >&2
+              exit 1
+            fi
+            sleep 20
+          done
+
+      - name: Run smoke test after manual rollback
+        env:
+          ALB_URL: ${{ secrets.ALB_URL }}
+        run: |
+          chmod +x scripts/smoke-test.sh
+          ./scripts/smoke-test.sh "$ALB_URL"
