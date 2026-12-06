@@ -221,7 +221,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Build API image and export tarball
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./api
           push: false
@@ -231,7 +231,7 @@ jobs:
           tags: task-tracker-api:${{ github.sha }}
 
       - name: Build Frontend image and export tarball
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./frontend
           push: false
